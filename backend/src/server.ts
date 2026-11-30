@@ -224,7 +224,16 @@ const handleTestDailyAlert = async (req: Request, res: Response) => {
 
   try {
     const results = await sendDailyOfficeDigest();
-    return res.json({ ok: true, results });
+    const sent = results.filter((r) => r.status === "sent").length;
+    const skipped = results.filter(
+      (r) => r.status === "skipped_no_items",
+    ).length;
+    const errors = results.filter((r) => r.status === "error").length;
+
+    return res.json({
+      ok: true,
+      summary: { sent, skipped, errors, total: results.length },
+    });
   } catch (error) {
     console.error("Erro ao testar alerta diário por e-mail:", error);
     return res
@@ -1356,7 +1365,17 @@ cron.schedule(
     console.log("[CRON] Executando resumo diário por e-mail...");
     try {
       const results = await sendDailyOfficeDigest();
-      console.log("[CRON] Resultado:", results);
+      const sent = results.filter((r) => r.status === "sent").length;
+      const skipped = results.filter(
+        (r) => r.status === "skipped_no_items",
+      ).length;
+      const errors = results.filter((r) => r.status === "error").length;
+      console.log("[CRON] Resultado:", {
+        sent,
+        skipped,
+        errors,
+        total: results.length,
+      });
     } catch (error) {
       console.error("[CRON] Erro no resumo diário:", error);
     }
