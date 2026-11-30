@@ -7,7 +7,6 @@ import cors from "cors";
 import dotenv from "dotenv";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import cron from "node-cron";
 import { PrismaClient } from "@prisma/client";
 import { GoogleGenAI } from "@google/genai";
 import { MercadoPagoConfig, Preference, Payment } from "mercadopago";
@@ -63,9 +62,6 @@ app.use(cors());
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
-// ==========================================
-// MIDDLEWARE DE AUTENTICAÇÃO JWT
-// ==========================================
 const requireAuth = (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -85,9 +81,6 @@ const requireAuth = (req: AuthRequest, res: Response, next: NextFunction) => {
   }
 };
 
-// ==========================================
-// 0. ROTAS DE AUTENTICAÇÃO (LOGIN / REGISTER)
-// ==========================================
 const handleRegister = async (req: Request, res: Response) => {
   try {
     const { name, email, password, oab } = req.body;
@@ -206,9 +199,6 @@ app.post("/auth/login", handleLogin);
 app.get("/api/auth/me", requireAuth, handleMe);
 app.get("/auth/me", requireAuth, handleMe);
 
-// ==========================================
-// 1. ROTA DE TESTE & ALERTAS POR E-MAIL
-// ==========================================
 app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
@@ -245,9 +235,6 @@ const handleTestDailyAlert = async (req: Request, res: Response) => {
 app.post("/api/alerts/test-daily", handleTestDailyAlert);
 app.post("/alerts/test-daily", handleTestDailyAlert);
 
-// ==========================================
-// 2. ROTAS DE CLIENTES
-// ==========================================
 const getClientsHandler = async (req: AuthRequest, res: Response) => {
   try {
     const clients = await prisma.client.findMany({
@@ -409,9 +396,6 @@ app.put("/clients/:id", requireAuth, putClientHandler);
 app.delete("/api/clients/:id", requireAuth, deleteClientHandler);
 app.delete("/clients/:id", requireAuth, deleteClientHandler);
 
-// ==========================================
-// 3. ROTAS DE DOCUMENTOS DO CLIENTE
-// ==========================================
 const getDocumentsHandler = async (req: AuthRequest, res: Response) => {
   try {
     const clientId = String(req.params.clientId);
@@ -482,9 +466,6 @@ app.post("/clients/:clientId/documents", requireAuth, createDocumentHandler);
 app.delete("/api/documents/:id", requireAuth, deleteDocumentHandler);
 app.delete("/documents/:id", requireAuth, deleteDocumentHandler);
 
-// ==========================================
-// 4. ROTAS DE PROCESSOS & PRAZOS
-// ==========================================
 const getLawsuitsHandler = async (req: AuthRequest, res: Response) => {
   try {
     const lawsuits = await prisma.lawsuit.findMany({
@@ -619,9 +600,6 @@ app.post("/lawsuits/:id/updates", requireAuth, createLawsuitUpdateHandler);
 app.delete("/api/lawsuits/:id", requireAuth, deleteLawsuitHandler);
 app.delete("/lawsuits/:id", requireAuth, deleteLawsuitHandler);
 
-// ==========================================
-// 5. ROTA DA PEPITA (ASSISTENTE IA)
-// ==========================================
 interface ChatTurn {
   role: "user" | "model";
   text: string;
@@ -961,9 +939,6 @@ ${appointmentsSummary || "Nenhuma consulta pendente."}`;
 app.post("/api/pepita/chat", requireAuth, pepitaChatHandler);
 app.post("/pepita/chat", requireAuth, pepitaChatHandler);
 
-// ==========================================
-// 5.1 HISTÓRICO DE CONVERSAS DA PEPITA
-// ==========================================
 const getPepitaChatsHandler = async (req: AuthRequest, res: Response) => {
   try {
     const chats = await prisma.pepitaChat.findMany({
@@ -1071,9 +1046,6 @@ app.post("/pepita/chats", requireAuth, savePepitaChatHandler);
 app.delete("/api/pepita/chats/:id", requireAuth, deletePepitaChatHandler);
 app.delete("/pepita/chats/:id", requireAuth, deletePepitaChatHandler);
 
-// ==========================================
-// 5.2 PAGAMENTOS MERCADO PAGO (CARTÃO & PIX)
-// ==========================================
 const createMpCardCheckoutHandler = async (req: AuthRequest, res: Response) => {
   try {
     if (!mpClient) {
@@ -1254,9 +1226,6 @@ app.get(
 app.post("/api/pepita/mp/webhook", mpWebhookHandler);
 app.post("/pepita/mp/webhook", mpWebhookHandler);
 
-// ==========================================
-// 6. ROTAS DA AGENDA / CONSULTAS
-// ==========================================
 const getAppointmentsHandler = async (req: AuthRequest, res: Response) => {
   try {
     const appointments = await prisma.appointment.findMany({
@@ -1355,33 +1324,6 @@ app.patch("/api/appointments/:id", requireAuth, patchAppointmentHandler);
 app.patch("/appointments/:id", requireAuth, patchAppointmentHandler);
 app.delete("/api/appointments/:id", requireAuth, deleteAppointmentHandler);
 app.delete("/appointments/:id", requireAuth, deleteAppointmentHandler);
-
-// ==========================================
-// 7. AGENDAMENTO AUTOMÁTICO DIÁRIO (CRON)
-// ==========================================
-cron.schedule(
-  "0 8 * * *",
-  async () => {
-    console.log("[CRON] Executando resumo diário por e-mail...");
-    try {
-      const results = await sendDailyOfficeDigest();
-      const sent = results.filter((r) => r.status === "sent").length;
-      const skipped = results.filter(
-        (r) => r.status === "skipped_no_items",
-      ).length;
-      const errors = results.filter((r) => r.status === "error").length;
-      console.log("[CRON] Resultado:", {
-        sent,
-        skipped,
-        errors,
-        total: results.length,
-      });
-    } catch (error) {
-      console.error("[CRON] Erro no resumo diário:", error);
-    }
-  },
-  { timezone: "America/Sao_Paulo" },
-);
 
 app.listen(PORT, () => {
   console.log(`Servidor rodando na porta ${PORT}`);
