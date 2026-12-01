@@ -1,5 +1,13 @@
-import React, { useState, useEffect, useRef } from "react";
-import { ChevronDown, ChevronRight, X, Check, FolderTree } from "lucide-react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  X,
+  Check,
+  FolderTree,
+  Search,
+  Plus,
+} from "lucide-react";
 import {
   LEGAL_AREA_GROUPS,
   ALL_LEGAL_CASE_TYPES,
@@ -12,7 +20,16 @@ interface LegalCaseSelectProps {
   placeholder?: string;
   includeAllOption?: boolean;
   allOptionLabel?: string;
+  allowCustomValue?: boolean;
   className?: string;
+}
+
+function normalizeText(str: string): string {
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 }
 
 export const LegalCaseSelect: React.FC<LegalCaseSelectProps> = ({
@@ -22,15 +39,18 @@ export const LegalCaseSelect: React.FC<LegalCaseSelectProps> = ({
   placeholder = "Selecione o tipo de processo",
   includeAllOption = false,
   allOptionLabel = "Todos os Processos",
+  allowCustomValue = true,
   className = "",
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [expandedGroup, setExpandedGroup] = useState<string | null>(() => {
     const found = LEGAL_AREA_GROUPS.find((g) => g.options.includes(value));
     return found ? found.group : null;
   });
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!value || value === "ALL") return;
@@ -41,7 +61,14 @@ export const LegalCaseSelect: React.FC<LegalCaseSelectProps> = ({
   }, [value]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setSearchQuery("");
+      return;
+    }
+
+    const focusTimer = window.setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 30);
 
     const handleClickOutside = (event: MouseEvent) => {
       if (
@@ -61,10 +88,45 @@ export const LegalCaseSelect: React.FC<LegalCaseSelectProps> = ({
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleEscape);
     return () => {
+      window.clearTimeout(focusTimer);
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEscape);
     };
   }, [isOpen]);
+
+  const normalizedQuery = useMemo(
+    () => normalizeText(searchQuery),
+    [searchQuery],
+  );
+
+  const filteredGroups = useMemo(() => {
+    if (!normalizedQuery) return LEGAL_AREA_GROUPS;
+
+    return LEGAL_AREA_GROUPS.map((section) => {
+      const groupMatches = normalizeText(section.group).includes(
+        normalizedQuery,
+      );
+      if (groupMatches) {
+        return section;
+      }
+
+      const matchedOptions = section.options.filter((opt) =>
+        normalizeText(opt).includes(normalizedQuery),
+      );
+
+      return {
+        ...section,
+        options: matchedOptions,
+      };
+    }).filter((section) => section.options.length > 0);
+  }, [normalizedQuery]);
+
+  const hasExactMatch = useMemo(() => {
+    if (!normalizedQuery) return true;
+    return ALL_LEGAL_CASE_TYPES.some(
+      (opt) => normalizeText(opt) === normalizedQuery,
+    );
+  }, [normalizedQuery]);
 
   const toggleGroup = (groupName: string) => {
     setExpandedGroup((prev) => (prev === groupName ? null : groupName));
@@ -72,6 +134,7 @@ export const LegalCaseSelect: React.FC<LegalCaseSelectProps> = ({
 
   const handleSelectOption = (optionValue: string) => {
     onChange(optionValue);
+    setSearchQuery("");
     setIsOpen(false);
   };
 
@@ -111,7 +174,7 @@ export const LegalCaseSelect: React.FC<LegalCaseSelectProps> = ({
               : "bg-white border-purple-200/90 text-slate-800 shadow-[0_20px_45px_-12px_rgba(76,29,149,0.22)]"
           }`}
         >
-          <div className="flex items-center justify-between px-2 py-1.5 mb-1.5 border-b border-purple-500/15">
+          <div className="flex items-center justify-between px-2 py-1.5 mb-2 border-b border-purple-500/15">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-purple-400">
               <FolderTree size={13} />
               <span>Áreas do Direito</span>
@@ -131,11 +194,39 @@ export const LegalCaseSelect: React.FC<LegalCaseSelectProps> = ({
             </button>
           </div>
 
-          {includeAllOption && (
+          <div
+            className={`flex items-center gap-2 px-2.5 py-2 mb-2 rounded-xl border transition-colors ${
+              darkMode
+                ? "bg-[#110d1b] border-purple-400/20 focus-within:border-purple-400/60"
+                : "bg-purple-50/60 border-purple-200/80 focus-within:border-purple-400"
+            }`}
+          >
+            <Search size={14} className="text-purple-400 shrink-0" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Pesquisar processo (ex: Aposentadoria)..."
+              className="w-full bg-transparent text-xs outline-none min-w-0"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                title="Limpar busca"
+                className="text-slate-400 hover:text-rose-400 shrink-0 cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+
+          {includeAllOption && !normalizedQuery && (
             <button
               type="button"
               onClick={() => handleSelectOption("ALL")}
-              className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-colors mb-1 cursor-pointer ${
+              className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-colors mb-1.5 cursor-pointer ${
                 value === "ALL"
                   ? darkMode
                     ? "bg-purple-600/25 text-purple-200 border border-purple-400/30"
@@ -152,7 +243,7 @@ export const LegalCaseSelect: React.FC<LegalCaseSelectProps> = ({
             </button>
           )}
 
-          {isCustomLegacyValue && (
+          {isCustomLegacyValue && !normalizedQuery && (
             <button
               type="button"
               onClick={() => handleSelectOption(value)}
@@ -163,85 +254,110 @@ export const LegalCaseSelect: React.FC<LegalCaseSelectProps> = ({
             </button>
           )}
 
-          <div className="space-y-1">
-            {LEGAL_AREA_GROUPS.map((section) => {
-              const isExpanded = expandedGroup === section.group;
-              const hasSelectedInside = section.options.includes(value);
+          {allowCustomValue &&
+            !includeAllOption &&
+            searchQuery.trim() !== "" &&
+            !hasExactMatch && (
+              <button
+                type="button"
+                onClick={() => handleSelectOption(searchQuery.trim())}
+                className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 mb-1.5 border transition-colors cursor-pointer ${
+                  darkMode
+                    ? "bg-purple-500/15 border-purple-400/30 text-purple-200 hover:bg-purple-500/25"
+                    : "bg-purple-50 border-purple-300/80 text-purple-800 hover:bg-purple-100"
+                }`}
+              >
+                <span className="truncate">Usar "{searchQuery.trim()}"</span>
+                <Plus size={13} className="text-purple-400 shrink-0" />
+              </button>
+            )}
 
-              return (
-                <div
-                  key={section.group}
-                  className={`rounded-xl border transition-colors ${
-                    hasSelectedInside
-                      ? darkMode
-                        ? "border-purple-500/35 bg-purple-950/25"
-                        : "border-purple-300/80 bg-purple-50/50"
-                      : darkMode
-                        ? "border-purple-500/10 bg-[#120e1c]/60"
-                        : "border-purple-100 bg-purple-50/25"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleGroup(section.group)}
-                    className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-xs font-bold transition-colors cursor-pointer ${
-                      darkMode
-                        ? "text-slate-100 hover:bg-white/5"
-                        : "text-slate-800 hover:bg-purple-50"
-                    }`}
-                  >
-                    <span className="truncate">{section.group}</span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-purple-500/15 text-purple-400">
-                        {section.options.length}
-                      </span>
-                      <ChevronRight
-                        size={14}
-                        className={`text-purple-400 transition-transform duration-200 ${
-                          isExpanded ? "rotate-90" : ""
-                        }`}
-                      />
-                    </div>
-                  </button>
+          {filteredGroups.length === 0 ? (
+            <p className="text-center py-4 text-xs opacity-60">
+              Nenhum tipo de processo encontrado.
+            </p>
+          ) : (
+            <div className="space-y-1">
+              {filteredGroups.map((section) => {
+                const isExpanded =
+                  Boolean(normalizedQuery) || expandedGroup === section.group;
+                const hasSelectedInside = section.options.includes(value);
 
+                return (
                   <div
-                    className={`grid transition-all duration-300 ease-out ${
-                      isExpanded
-                        ? "grid-rows-[1fr] opacity-100"
-                        : "grid-rows-[0fr] opacity-0"
+                    key={section.group}
+                    className={`rounded-xl border transition-colors ${
+                      hasSelectedInside
+                        ? darkMode
+                          ? "border-purple-500/35 bg-purple-950/25"
+                          : "border-purple-300/80 bg-purple-50/50"
+                        : darkMode
+                          ? "border-purple-500/10 bg-[#120e1c]/60"
+                          : "border-purple-100 bg-purple-50/25"
                     }`}
                   >
-                    <div className="overflow-hidden">
-                      <div className="px-1.5 pb-1.5 pt-0.5 space-y-0.5 border-t border-purple-500/10">
-                        {section.options.map((option) => {
-                          const isSelected = value === option;
-                          return (
-                            <button
-                              key={option}
-                              type="button"
-                              onClick={() => handleSelectOption(option)}
-                              className={`w-full px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
-                                isSelected
-                                  ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-sm"
-                                  : darkMode
-                                    ? "text-slate-300 hover:bg-purple-500/15 hover:text-white"
-                                    : "text-slate-700 hover:bg-purple-100/70 hover:text-slate-900"
-                              }`}
-                            >
-                              <span className="truncate">{option}</span>
-                              {isSelected && (
-                                <Check size={13} className="shrink-0" />
-                              )}
-                            </button>
-                          );
-                        })}
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(section.group)}
+                      className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-xs font-bold transition-colors cursor-pointer ${
+                        darkMode
+                          ? "text-slate-100 hover:bg-white/5"
+                          : "text-slate-800 hover:bg-purple-50"
+                      }`}
+                    >
+                      <span className="truncate">{section.group}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-purple-500/15 text-purple-400">
+                          {section.options.length}
+                        </span>
+                        <ChevronRight
+                          size={14}
+                          className={`text-purple-400 transition-transform duration-200 ${
+                            isExpanded ? "rotate-90" : ""
+                          }`}
+                        />
+                      </div>
+                    </button>
+
+                    <div
+                      className={`grid transition-all duration-300 ease-out ${
+                        isExpanded
+                          ? "grid-rows-[1fr] opacity-100"
+                          : "grid-rows-[0fr] opacity-0"
+                      }`}
+                    >
+                      <div className="overflow-hidden">
+                        <div className="px-1.5 pb-1.5 pt-0.5 space-y-0.5 border-t border-purple-500/10">
+                          {section.options.map((option) => {
+                            const isSelected = value === option;
+                            return (
+                              <button
+                                key={option}
+                                type="button"
+                                onClick={() => handleSelectOption(option)}
+                                className={`w-full px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-sm"
+                                    : darkMode
+                                      ? "text-slate-300 hover:bg-purple-500/15 hover:text-white"
+                                      : "text-slate-700 hover:bg-purple-100/70 hover:text-slate-900"
+                                }`}
+                              >
+                                <span className="truncate">{option}</span>
+                                {isSelected && (
+                                  <Check size={13} className="shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

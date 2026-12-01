@@ -11,6 +11,7 @@ import {
   User,
   Video,
   MapPin,
+  Gavel,
   X,
   ExternalLink,
   FileText,
@@ -46,6 +47,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 }) => {
   const [appointments, setAppointments] = useState<any[]>([]);
   const [lawsuits, setLawsuits] = useState<any[]>([]);
+  const [hearings, setHearings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -142,12 +144,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   const loadData = async () => {
     try {
-      const [appRes, lawsuitsRes] = await Promise.all([
+      const [appRes, lawsuitsRes, hearingsRes] = await Promise.all([
         api.get("/appointments"),
         api.get("/lawsuits"),
+        api.get("/hearings").catch(() => ({ data: [] })),
       ]);
-      setAppointments(appRes.data);
-      setLawsuits(lawsuitsRes.data);
+      setAppointments(appRes.data || []);
+      setLawsuits(lawsuitsRes.data || []);
+      setHearings(Array.isArray(hearingsRes?.data) ? hearingsRes.data : []);
     } catch (error) {
       console.error("Erro ao carregar calendário:", error);
       toast.error("Erro ao carregar eventos do calendário.");
@@ -208,6 +212,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       client: a.client,
       notes: a.notes,
       raw: a,
+    })),
+    ...hearings.map((h) => ({
+      id: h.id,
+      title: h.title,
+      itemType: "hearing" as const,
+      subType: h.type,
+      caseNumber: h.caseNumber || h.processNumber,
+      location: h.location,
+      dateObj: new Date(h.date),
+      client: h.client,
+      notes: h.notes,
+      raw: h,
     })),
     ...lawsuits
       .filter((l) => l.deadlineDate && l.status === "PENDING")
@@ -291,6 +307,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     window.open(`https://wa.me/55${cleanPhone}`, "_blank");
   };
 
+  const getEventDotColor = (
+    itemType: "consultation" | "hearing" | "deadline",
+  ) => {
+    if (itemType === "deadline") return "bg-rose-400";
+    if (itemType === "hearing") return "bg-amber-400";
+    return "bg-purple-400";
+  };
+
+  const getEventChipClass = (
+    itemType: "consultation" | "hearing" | "deadline",
+  ) => {
+    if (itemType === "deadline") {
+      return "bg-rose-500/20 text-rose-300 border border-rose-500/20";
+    }
+    if (itemType === "hearing") {
+      return "bg-amber-500/20 text-amber-300 border border-amber-500/20";
+    }
+    return "bg-purple-500/20 text-purple-300 border border-purple-500/20";
+  };
+
   return (
     <div className="space-y-5 sm:space-y-6 overflow-x-hidden">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
@@ -307,14 +343,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               darkMode ? "text-purple-300/60" : "text-purple-600/70"
             }`}
           >
-            Clique em um dia para inspecionar consultas e prazos na agenda.
+            Clique em um dia para inspecionar consultas, audiências e prazos na
+            agenda.
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-xs font-medium shrink-0">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-medium shrink-0">
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.7)]" />
             <span className="opacity-80">Consultas</span>
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.7)]" />
+            <span className="opacity-80">Audiências</span>
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.7)]" />
@@ -352,7 +393,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <button
                   type="button"
                   onClick={handleToday}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                     darkMode
                       ? "bg-[#1f192b] border-purple-900/40 text-purple-300 hover:bg-purple-900/40"
                       : "bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100"
@@ -364,7 +405,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <button
                     type="button"
                     onClick={handlePrevMonth}
-                    className={`p-1.5 sm:p-2 rounded-xl border transition-colors ${
+                    className={`p-1.5 sm:p-2 rounded-xl border transition-colors cursor-pointer ${
                       darkMode
                         ? "bg-[#1f192b] border-purple-900/40 text-slate-300 hover:border-purple-500/50"
                         : "bg-white border-purple-200 text-slate-700 hover:bg-purple-50"
@@ -376,7 +417,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <button
                     type="button"
                     onClick={handleNextMonth}
-                    className={`p-1.5 sm:p-2 rounded-xl border transition-colors ${
+                    className={`p-1.5 sm:p-2 rounded-xl border transition-colors cursor-pointer ${
                       darkMode
                         ? "bg-[#1f192b] border-purple-900/40 text-slate-300 hover:border-purple-500/50"
                         : "bg-white border-purple-200 text-slate-700 hover:bg-purple-50"
@@ -422,7 +463,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     type="button"
                     key={cellDate.toISOString()}
                     onClick={() => setSelectedDate(cellDate)}
-                    className={`h-14 sm:h-20 p-1 sm:p-1.5 rounded-xl border text-left flex flex-col justify-between transition-all relative overflow-hidden min-w-0 ${
+                    className={`h-14 sm:h-20 p-1 sm:p-1.5 rounded-xl border text-left flex flex-col justify-between transition-all relative overflow-hidden min-w-0 cursor-pointer ${
                       isSelected
                         ? darkMode
                           ? "bg-purple-600/25 border-purple-400 ring-1 ring-purple-500/50 shadow-[0_0_16px_-4px_rgba(168,85,247,0.45)]"
@@ -456,11 +497,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       {dayEvents.slice(0, 3).map((ev, i) => (
                         <span
                           key={i}
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            ev.itemType === "deadline"
-                              ? "bg-rose-400"
-                              : "bg-purple-400"
-                          }`}
+                          className={`w-1.5 h-1.5 rounded-full ${getEventDotColor(ev.itemType)}`}
                         />
                       ))}
                     </div>
@@ -469,11 +506,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       {dayEvents.slice(0, 2).map((ev, i) => (
                         <div
                           key={i}
-                          className={`text-[9px] px-1 py-0.5 rounded truncate font-medium ${
-                            ev.itemType === "deadline"
-                              ? "bg-rose-500/20 text-rose-300 border border-rose-500/20"
-                              : "bg-purple-500/20 text-purple-300 border border-purple-500/20"
-                          }`}
+                          className={`text-[9px] px-1 py-0.5 rounded truncate font-medium ${getEventChipClass(ev.itemType)}`}
                         >
                           {ev.title}
                         </div>
@@ -522,7 +555,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     size={32}
                   />
                   <p className="text-xs">
-                    Nenhum compromisso ou prazo para esta data.
+                    Nenhum compromisso, audiência ou prazo para esta data.
                   </p>
                 </div>
               ) : (
@@ -535,9 +568,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         ? darkMode
                           ? "bg-rose-950/20 border-rose-500/30 hover:border-rose-400"
                           : "bg-rose-50/60 border-rose-200 hover:border-rose-400"
-                        : darkMode
-                          ? "bg-[#1f192b]/80 border-purple-900/40 hover:border-purple-500"
-                          : "bg-purple-50/60 border-purple-200 hover:border-purple-400"
+                        : ev.itemType === "hearing"
+                          ? darkMode
+                            ? "bg-amber-950/20 border-amber-500/30 hover:border-amber-400"
+                            : "bg-amber-50/60 border-amber-200 hover:border-amber-400"
+                          : darkMode
+                            ? "bg-[#1f192b]/80 border-purple-900/40 hover:border-purple-500"
+                            : "bg-purple-50/60 border-purple-200 hover:border-purple-400"
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -545,13 +582,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         className={`text-[10px] px-2 py-0.5 rounded-full font-semibold flex items-center gap-1 border ${
                           ev.itemType === "deadline"
                             ? "bg-rose-500/15 text-rose-400 border-rose-500/30"
-                            : "bg-purple-500/15 text-purple-400 border-purple-500/30"
+                            : ev.itemType === "hearing"
+                              ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                              : "bg-purple-500/15 text-purple-400 border-purple-500/30"
                         }`}
                       >
                         {ev.itemType === "deadline" ? (
                           <>
                             <AlertTriangle size={11} />
                             Prazo Fatal
+                          </>
+                        ) : ev.itemType === "hearing" ? (
+                          <>
+                            <Gavel size={11} />
+                            Audiência •{" "}
+                            {ev.subType === "VIRTUAL"
+                              ? "Virtual"
+                              : "Presencial"}
                           </>
                         ) : (
                           <>
@@ -565,7 +612,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         )}
                       </span>
 
-                      {ev.itemType === "consultation" && (
+                      {(ev.itemType === "consultation" ||
+                        ev.itemType === "hearing") && (
                         <span className="text-xs font-mono text-purple-400 flex items-center gap-1">
                           <Clock size={12} />
                           {ev.dateObj.toLocaleTimeString("pt-BR", {
@@ -656,13 +704,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       ? darkMode
                         ? "bg-gradient-to-br from-rose-500/25 to-red-600/15 border-rose-400/30 text-rose-300 shadow-[0_10px_20px_-6px_rgba(244,63,94,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]"
                         : "bg-gradient-to-br from-rose-500/15 to-red-500/10 border-rose-300/70 text-rose-600 shadow-[0_10px_20px_-6px_rgba(244,63,94,0.3),inset_0_1px_0_rgba(255,255,255,0.85)]"
-                      : darkMode
-                        ? "bg-gradient-to-br from-purple-500/25 to-indigo-600/20 border-purple-400/30 text-purple-300 shadow-[0_10px_20px_-6px_rgba(139,92,246,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]"
-                        : "bg-gradient-to-br from-purple-500/15 to-indigo-500/10 border-purple-300/80 text-purple-700 shadow-[0_10px_20px_-6px_rgba(124,58,237,0.28),inset_0_1px_0_rgba(255,255,255,0.85)]"
+                      : selectedEventModal.itemType === "hearing"
+                        ? darkMode
+                          ? "bg-gradient-to-br from-amber-500/25 to-orange-600/15 border-amber-400/30 text-amber-300 shadow-[0_10px_20px_-6px_rgba(245,158,11,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]"
+                          : "bg-gradient-to-br from-amber-500/15 to-orange-500/10 border-amber-300/70 text-amber-700"
+                        : darkMode
+                          ? "bg-gradient-to-br from-purple-500/25 to-indigo-600/20 border-purple-400/30 text-purple-300 shadow-[0_10px_20px_-6px_rgba(139,92,246,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]"
+                          : "bg-gradient-to-br from-purple-500/15 to-indigo-500/10 border-purple-300/80 text-purple-700 shadow-[0_10px_20px_-6px_rgba(124,58,237,0.28),inset_0_1px_0_rgba(255,255,255,0.85)]"
                   }`}
                 >
                   {selectedEventModal.itemType === "deadline" ? (
                     <AlertTriangle size={20} />
+                  ) : selectedEventModal.itemType === "hearing" ? (
+                    <Gavel size={20} />
                   ) : (
                     <CalendarIcon size={20} />
                   )}
@@ -673,16 +727,24 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     className={`text-[10px] px-2.5 py-0.5 rounded-full font-semibold uppercase tracking-wider border inline-flex items-center gap-1.5 mb-1.5 ${
                       selectedEventModal.itemType === "deadline"
                         ? "bg-rose-500/15 text-rose-400 border-rose-500/30"
-                        : "bg-purple-500/15 text-purple-400 border-purple-500/30"
+                        : selectedEventModal.itemType === "hearing"
+                          ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                          : "bg-purple-500/15 text-purple-400 border-purple-500/30"
                     }`}
                   >
                     {selectedEventModal.itemType === "deadline"
                       ? `Prazo Processual (${selectedEventModal.area})`
-                      : `Consulta ${
-                          selectedEventModal.subType === "ONLINE"
-                            ? "Online"
-                            : "Presencial"
-                        }`}
+                      : selectedEventModal.itemType === "hearing"
+                        ? `Audiência ${
+                            selectedEventModal.subType === "VIRTUAL"
+                              ? "Virtual"
+                              : "Presencial"
+                          }`
+                        : `Consulta ${
+                            selectedEventModal.subType === "ONLINE"
+                              ? "Online"
+                              : "Presencial"
+                          }`}
                   </span>
 
                   <h3 className="text-lg sm:text-xl font-extrabold tracking-tight break-words bg-gradient-to-r from-purple-400 via-violet-300 to-indigo-400 bg-clip-text text-transparent">
@@ -761,7 +823,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       onClick={() =>
                         handleWhatsApp(selectedEventModal.client.phone)
                       }
-                      className="w-full sm:w-auto justify-center flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 text-xs font-semibold transition-all shrink-0"
+                      className="w-full sm:w-auto justify-center flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 text-xs font-semibold transition-all shrink-0 cursor-pointer"
                       title="Abrir WhatsApp do cliente"
                     >
                       <MessageCircle size={14} />
@@ -773,7 +835,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 </div>
               )}
 
-              {selectedEventModal.cnfNumber && (
+              {(selectedEventModal.cnfNumber ||
+                selectedEventModal.caseNumber) && (
                 <div
                   className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
                     darkMode
@@ -786,19 +849,38 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       Número do Processo (CNJ)
                     </p>
                     <p className="font-mono text-xs font-semibold text-purple-400 break-all">
-                      {selectedEventModal.cnfNumber}
+                      {selectedEventModal.cnfNumber ||
+                        selectedEventModal.caseNumber}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() =>
-                      handleOpenProcessLink(selectedEventModal.cnfNumber)
+                      handleOpenProcessLink(
+                        selectedEventModal.cnfNumber ||
+                          selectedEventModal.caseNumber,
+                      )
                     }
-                    className="self-start sm:self-center flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600/20 text-purple-300 border border-purple-500/30 text-xs font-semibold hover:bg-purple-600/30 transition-colors shrink-0"
+                    className="self-start sm:self-center flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600/20 text-purple-300 border border-purple-500/30 text-xs font-semibold hover:bg-purple-600/30 transition-colors shrink-0 cursor-pointer"
                   >
                     <span>Consultar</span>
                     <ExternalLink size={12} />
                   </button>
+                </div>
+              )}
+
+              {selectedEventModal.location && (
+                <div
+                  className={`p-3.5 rounded-2xl border ${
+                    darkMode
+                      ? "bg-[#110d1b]/90 border-purple-400/15 shadow-[inset_0_2px_8px_rgba(0,0,0,0.45)]"
+                      : "bg-white/90 border-purple-100 shadow-[inset_0_2px_6px_rgba(88,28,135,0.06)]"
+                  }`}
+                >
+                  <p className="text-[11px] opacity-60">Local / Vara</p>
+                  <p className="text-xs font-semibold mt-0.5 break-words">
+                    {selectedEventModal.location}
+                  </p>
                 </div>
               )}
 
@@ -825,7 +907,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 type="button"
                 onClick={() => closeEventModal()}
                 disabled={isClosingModal}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-purple-600 via-violet-600 to-indigo-600 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 shadow-[0_10px_25px_-5px_rgba(124,58,237,0.55),inset_0_1px_0_rgba(255,255,255,0.3)]"
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-purple-600 via-violet-600 to-indigo-600 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 shadow-[0_10px_25px_-5px_rgba(124,58,237,0.55),inset_0_1px_0_rgba(255,255,255,0.3)] cursor-pointer"
               >
                 Fechar
               </button>

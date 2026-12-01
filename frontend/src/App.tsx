@@ -9,6 +9,7 @@ import { HomeView } from "./components/HomeView";
 import { ClientsView } from "./components/ClientsView";
 import { LawsuitsView } from "./components/LawsuitsView";
 import { ConsultationsView } from "./components/ConsultationsView";
+import { HearingsView } from "./components/HearingsView";
 import { DeadlinesView } from "./components/DeadlinesView";
 import { CalendarView } from "./components/CalendarView";
 import { ArchivedView } from "./components/ArchivedView";
@@ -24,6 +25,7 @@ const TAB_LABELS: Record<string, string> = {
   clients: "Clientes",
   lawsuits: "Processos",
   consultations: "Consultas",
+  hearings: "Audiências",
   deadlines: "Prazos",
   calendar: "Calendário Geral",
   archived: "Arquivados",
@@ -180,7 +182,16 @@ export function App() {
             />
           )}
           {currentTab === "consultations" && (
-            <ConsultationsView darkMode={darkMode} />
+            <ConsultationsView
+              darkMode={darkMode}
+              onNavigateToClients={handleNavigateToClients}
+            />
+          )}
+          {currentTab === "hearings" && (
+            <HearingsView
+              darkMode={darkMode}
+              onNavigateToClients={handleNavigateToClients}
+            />
           )}
           {currentTab === "deadlines" && <DeadlinesView darkMode={darkMode} />}
           {currentTab === "calendar" && <CalendarView darkMode={darkMode} />}

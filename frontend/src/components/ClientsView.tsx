@@ -21,6 +21,7 @@ import {
   Download,
   UserPlus,
   Calendar,
+  ZoomIn,
 } from "lucide-react";
 import { LegalCaseSelect } from "./LegalCaseSelect";
 import { StyledSelect, type StyledSelectOption } from "./StyledSelect";
@@ -61,6 +62,13 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
   const [highlightedClientName, setHighlightedClientName] =
     useState<string>("");
 
+  const [photoPreviewClient, setPhotoPreviewClient] = useState<{
+    name: string;
+    photoUrl: string;
+    subtitle?: string;
+  } | null>(null);
+  const [isClosingPhotoModal, setIsClosingPhotoModal] = useState(false);
+
   const [clientToDelete, setClientToDelete] = useState<any>(null);
   const [isClosingDeleteModal, setIsClosingDeleteModal] = useState(false);
   const [clientForDocs, setClientForDocs] = useState<any>(null);
@@ -79,6 +87,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
   const deleteDocModalRef = useRef<HTMLDivElement | null>(null);
   const clientBackdropRef = useRef<HTMLDivElement | null>(null);
   const clientModalRef = useRef<HTMLDivElement | null>(null);
+  const photoBackdropRef = useRef<HTMLDivElement | null>(null);
+  const photoModalRef = useRef<HTMLDivElement | null>(null);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedFilterCase, setSelectedFilterCase] = useState("ALL");
@@ -226,6 +236,16 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
     return () => ctx.revert();
   }, [isModalOpen]);
 
+  useEffect(() => {
+    if (!photoPreviewClient) return;
+    setIsClosingPhotoModal(false);
+    const ctx = animateModalOpen(
+      photoBackdropRef.current,
+      photoModalRef.current,
+    );
+    return () => ctx.revert();
+  }, [photoPreviewClient]);
+
   const closeDocsModal = (onComplete?: () => void) => {
     if (!clientForDocs || isClosingDocsModal) return;
     setIsClosingDocsModal(true);
@@ -266,6 +286,16 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
     animateModalClose(clientBackdropRef.current, clientModalRef.current, () => {
       setIsModalOpen(false);
       setIsClosingClientModal(false);
+      onComplete?.();
+    });
+  };
+
+  const closePhotoModal = (onComplete?: () => void) => {
+    if (!photoPreviewClient || isClosingPhotoModal) return;
+    setIsClosingPhotoModal(true);
+    animateModalClose(photoBackdropRef.current, photoModalRef.current, () => {
+      setPhotoPreviewClient(null);
+      setIsClosingPhotoModal(false);
       onComplete?.();
     });
   };
@@ -524,7 +554,11 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
       const bSelected = isHighlightedClient(b);
       if (aSelected && !bSelected) return -1;
       if (!aSelected && bSelected) return 1;
-      return 0;
+      return String(a.name || "")
+        .trim()
+        .localeCompare(String(b.name || "").trim(), "pt-BR", {
+          sensitivity: "base",
+        });
     });
 
   const fieldClass = `w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition-all ${
@@ -627,6 +661,12 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
               ? formatPhoneBr(client.phone)
               : "";
             const isSelectedFromLawsuit = isHighlightedClient(client);
+            const subtitle = [
+              client.age ? `${client.age} anos` : "",
+              client.profession || "",
+            ]
+              .filter(Boolean)
+              .join(" • ");
 
             return (
               <div
@@ -645,11 +685,29 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-3 sm:gap-4 min-w-0 flex-1">
                       {client.photoUrl ? (
-                        <img
-                          src={client.photoUrl}
-                          alt={client.name}
-                          className="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover border border-purple-500/30 shrink-0"
-                        />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPhotoPreviewClient({
+                              name: client.name,
+                              photoUrl: client.photoUrl,
+                              subtitle,
+                            });
+                          }}
+                          title="Clique para ampliar a foto"
+                          aria-label={`Ampliar foto de ${client.name}`}
+                          className="group/photo relative w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden border border-purple-500/40 hover:border-purple-400 shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-500/50 transition-all"
+                        >
+                          <img
+                            src={client.photoUrl}
+                            alt={client.name}
+                            className="w-full h-full object-cover group-hover/photo:scale-105 transition-transform duration-200"
+                          />
+                          <span className="absolute inset-0 bg-black/45 opacity-0 group-hover/photo:opacity-100 transition-opacity flex items-center justify-center text-white">
+                            <ZoomIn size={15} />
+                          </span>
+                        </button>
                       ) : (
                         <div
                           className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center shrink-0 ${
@@ -693,8 +751,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
                           )}
                         </div>
                         <p className="text-xs text-purple-400/80 font-medium truncate">
-                          {client.age ? `${client.age} anos` : ""}{" "}
-                          {client.profession ? `• ${client.profession}` : ""}
+                          {subtitle}
                         </p>
                       </div>
                     </div>
@@ -811,6 +868,64 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* MODAL 3D DE VISUALIZAÇÃO AMPLIADA DA FOTO DO CLIENTE */}
+      {photoPreviewClient && (
+        <div
+          ref={photoBackdropRef}
+          onClick={() => closePhotoModal()}
+          style={{ perspective: "1000px" }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md"
+        >
+          <div
+            ref={photoModalRef}
+            onClick={(e) => e.stopPropagation()}
+            className={`${modalCardBaseClass} max-w-lg`}
+          >
+            <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-36 rounded-full bg-gradient-to-r from-purple-500/25 via-indigo-500/25 to-fuchsia-500/20 blur-2xl" />
+
+            <div className="relative z-10 flex items-start justify-between gap-3 mb-4">
+              <div className="min-w-0">
+                <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-purple-400 truncate">
+                  Foto do Cliente
+                </span>
+                <h3 className="text-lg sm:text-xl font-extrabold tracking-tight truncate bg-gradient-to-r from-purple-400 via-violet-300 to-indigo-400 bg-clip-text text-transparent">
+                  {photoPreviewClient.name}
+                </h3>
+                {photoPreviewClient.subtitle && (
+                  <p className="text-xs opacity-70 truncate mt-0.5">
+                    {photoPreviewClient.subtitle}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => closePhotoModal()}
+                disabled={isClosingPhotoModal}
+                className={closeBtnClass}
+                aria-label="Fechar foto"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div
+              className={`relative z-10 rounded-2xl overflow-hidden border flex items-center justify-center ${
+                darkMode
+                  ? "bg-[#0d0916] border-purple-400/20"
+                  : "bg-purple-50/60 border-purple-200/80"
+              }`}
+            >
+              <img
+                src={photoPreviewClient.photoUrl}
+                alt={photoPreviewClient.name}
+                className="w-full max-h-[68vh] object-contain"
+              />
+            </div>
+          </div>
         </div>
       )}
 
@@ -1065,7 +1180,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
                     required
                     value={phone}
                     onChange={(e) => setPhone(formatPhoneBr(e.target.value))}
-                    placeholder="(12) 99999-9999"
+                    placeholder="(DDD) 99999-9999"
                     className={fieldClass}
                   />
                 </div>
@@ -1115,20 +1230,47 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ darkMode }) => {
                   <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
                     Foto do Cliente
                   </label>
-                  <div className="relative flex items-center min-w-0">
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleFileChange(e, false)}
-                      className="absolute inset-0 opacity-0 cursor-pointer"
-                    />
-                    <div
-                      className={`${fieldClass} flex items-center justify-between gap-2 min-w-0`}
-                    >
-                      <span className="truncate">
-                        {photoUrl ? "Foto selecionada ✓" : "Escolher foto..."}
-                      </span>
-                      <Upload size={16} className="text-purple-400 shrink-0" />
+                  <div className="flex items-center gap-2 min-w-0">
+                    {photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPhotoPreviewClient({
+                            name: name || "Pré-visualização",
+                            photoUrl,
+                          })
+                        }
+                        title="Ampliar foto selecionada"
+                        className="w-10 h-10 rounded-xl overflow-hidden border border-purple-400/40 shrink-0 cursor-pointer relative group"
+                      >
+                        <img
+                          src={photoUrl}
+                          alt="Prévia"
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
+                          <ZoomIn size={13} />
+                        </span>
+                      </button>
+                    )}
+                    <div className="relative flex-1 flex items-center min-w-0">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleFileChange(e, false)}
+                        className="absolute inset-0 opacity-0 cursor-pointer"
+                      />
+                      <div
+                        className={`${fieldClass} flex items-center justify-between gap-2 min-w-0`}
+                      >
+                        <span className="truncate">
+                          {photoUrl ? "Foto selecionada ✓" : "Escolher foto..."}
+                        </span>
+                        <Upload
+                          size={16}
+                          className="text-purple-400 shrink-0"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>

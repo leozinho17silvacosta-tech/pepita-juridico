@@ -883,7 +883,7 @@ export const DeadlinesView: React.FC<DeadlinesViewProps> = ({
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 font-semibold transition-all shrink-0"
                   >
                     <CheckCircle2 size={14} />
-                    <span>Cumprido</span>
+                    <span>Concluir</span>
                   </button>
                 </div>
               </div>
@@ -1032,11 +1032,11 @@ export const DeadlinesView: React.FC<DeadlinesViewProps> = ({
               </div>
 
               <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-400 mb-1">
-                Confirmação de Cumprimento
+                Concluir Prazo
               </span>
 
               <h3 className="text-lg sm:text-xl font-extrabold tracking-tight">
-                Marcar Prazo como Cumprido?
+                Marcar Prazo como Concluído?
               </h3>
 
               <p className="text-xs sm:text-sm opacity-75 mt-2 max-w-sm leading-relaxed">
@@ -1095,7 +1095,7 @@ export const DeadlinesView: React.FC<DeadlinesViewProps> = ({
                 disabled={isClosingComplete}
                 className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 shadow-[0_10px_25px_-5px_rgba(16,185,129,0.55),inset_0_1px_0_rgba(255,255,255,0.3)]"
               >
-                Confirmar Cumprimento
+                Confirmar Conclusão
               </button>
             </div>
           </div>

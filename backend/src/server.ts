@@ -1325,6 +1325,129 @@ app.patch("/appointments/:id", requireAuth, patchAppointmentHandler);
 app.delete("/api/appointments/:id", requireAuth, deleteAppointmentHandler);
 app.delete("/appointments/:id", requireAuth, deleteAppointmentHandler);
 
+const getHearingsHandler = async (req: AuthRequest, res: Response) => {
+  try {
+    const hearings = await prisma.hearing.findMany({
+      where: { userId: req.userId },
+      include: { client: true },
+      orderBy: { date: "asc" },
+    });
+    res.json(hearings);
+  } catch (error) {
+    console.error("Erro ao buscar audiências:", error);
+    res.status(500).json({ error: "Erro ao buscar audiências." });
+  }
+};
+
+const createHearingHandler = async (req: AuthRequest, res: Response) => {
+  try {
+    const { title, date, type, location, notes, clientId } = req.body;
+
+    if (!title || !date) {
+      return res
+        .status(400)
+        .json({ error: "Título e data/hora são obrigatórios." });
+    }
+
+    if (clientId) {
+      const client = await prisma.client.findFirst({
+        where: { id: clientId, userId: req.userId },
+      });
+      if (!client) {
+        return res.status(400).json({ error: "Cliente inválido." });
+      }
+    }
+
+    const hearing = await prisma.hearing.create({
+      data: {
+        title: String(title).trim(),
+        date: new Date(date),
+        type: type || "PRESENTIAL",
+        location: location ? String(location).trim() : null,
+        notes: notes ?? null,
+        clientId: clientId || null,
+        userId: req.userId!,
+      },
+      include: { client: true },
+    });
+
+    res.status(201).json(hearing);
+  } catch (error) {
+    console.error("Erro ao criar audiência:", error);
+    res.status(500).json({ error: "Erro ao criar audiência." });
+  }
+};
+
+const patchHearingHandler = async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.hearing.findFirst({
+      where: { id, userId: req.userId },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: "Audiência não encontrada." });
+    }
+
+    const { title, date, type, location, notes, clientId } = req.body;
+
+    if (clientId) {
+      const client = await prisma.client.findFirst({
+        where: { id: clientId, userId: req.userId },
+      });
+      if (!client) {
+        return res.status(400).json({ error: "Cliente inválido." });
+      }
+    }
+
+    const updated = await prisma.hearing.update({
+      where: { id: existing.id },
+      data: {
+        ...(title !== undefined && { title: String(title).trim() }),
+        ...(date !== undefined && { date: new Date(date) }),
+        ...(type !== undefined && { type }),
+        ...(location !== undefined && {
+          location: location ? String(location).trim() : null,
+        }),
+        ...(notes !== undefined && { notes }),
+        ...(clientId !== undefined && { clientId: clientId || null }),
+      },
+      include: { client: true },
+    });
+
+    res.json(updated);
+  } catch (error) {
+    console.error("Erro ao atualizar audiência:", error);
+    res.status(500).json({ error: "Erro ao atualizar audiência." });
+  }
+};
+
+const deleteHearingHandler = async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.hearing.findFirst({
+      where: { id, userId: req.userId },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: "Audiência não encontrada." });
+    }
+
+    await prisma.hearing.delete({ where: { id: existing.id } });
+    res.status(200).json({ message: "Audiência excluída com sucesso." });
+  } catch (error) {
+    console.error("Erro ao excluir audiência:", error);
+    res.status(500).json({ error: "Erro ao excluir audiência." });
+  }
+};
+
+app.get("/api/hearings", requireAuth, getHearingsHandler);
+app.get("/hearings", requireAuth, getHearingsHandler);
+app.post("/api/hearings", requireAuth, createHearingHandler);
+app.post("/hearings", requireAuth, createHearingHandler);
+app.patch("/api/hearings/:id", requireAuth, patchHearingHandler);
+app.patch("/hearings/:id", requireAuth, patchHearingHandler);
+app.delete("/api/hearings/:id", requireAuth, deleteHearingHandler);
+app.delete("/hearings/:id", requireAuth, deleteHearingHandler);
+
 app.listen(PORT, () => {
   console.log(`Servidor rodando na porta ${PORT}`);
 });

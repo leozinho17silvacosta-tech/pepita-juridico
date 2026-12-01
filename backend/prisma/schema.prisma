@@ -32,6 +32,7 @@ model User {
   clients      Client[]
   lawsuits     Lawsuit[]
   appointments Appointment[]
+  hearings     Hearing[]
   pepitaChats  PepitaChat[]
 }
 
@@ -71,6 +72,7 @@ model Client {
   lawsuits      Lawsuit[]
   documents     Document[]
   appointments  Appointment[]
+  hearings      Hearing[]
 }
 
 model Lawsuit {
@@ -119,6 +121,23 @@ model Appointment {
 
   clientId  String?
   client    Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+}
+
+model Hearing {
+  id        String   @id @default(uuid())
+  title     String
+  date      DateTime
+  type      String   @default("PRESENTIAL") // PRESENTIAL ou VIRTUAL
+  location  String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt @default(now())
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  clientId  String?
+  client    Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
 }
 
 model PepitaChat {

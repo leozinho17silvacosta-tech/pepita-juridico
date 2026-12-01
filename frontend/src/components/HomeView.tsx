@@ -7,7 +7,7 @@ import {
   Briefcase,
   Clock,
   Calendar as CalendarIcon,
-  Plus,
+  Gavel,
   X,
   AlertTriangle,
   Video,
@@ -16,85 +16,18 @@ import {
   MessageCircle,
   Sparkles,
   ArrowRight,
-  Calculator,
   CheckCircle2,
 } from "lucide-react";
-import { LegalCaseSelect } from "./LegalCaseSelect";
-import { ClientSelect } from "./ClientSelect";
-import { StyledSelect, type StyledSelectOption } from "./StyledSelect";
 
 interface HomeViewProps {
   darkMode: boolean;
   onNavigateTab: (tab: string) => void;
 }
 
-const CONSULTATION_TYPE_OPTIONS: StyledSelectOption[] = [
-  {
-    value: "PRESENTIAL",
-    label: "Presencial",
-    subtitle: "Atendimento físico no escritório",
-    icon: <MapPin size={14} className="text-emerald-400" />,
-    badgeClass: "bg-emerald-500/15 text-emerald-400",
-  },
-  {
-    value: "ONLINE",
-    label: "Online",
-    subtitle: "Videochamada (Meet / Zoom / WhatsApp)",
-    icon: <Video size={14} className="text-blue-400" />,
-    badgeClass: "bg-blue-500/15 text-blue-400",
-  },
-];
-
-const COMMON_DEADLINE_LABELS: Record<number, string> = {
-  5: "Embargos de Declaração / Manifestação",
-  8: "Recurso Ordinário / Agravo (CLT)",
-  10: "Contrarrazões / Prazo Geral",
-  15: "Contestação / Apelação / Recurso (CPC)",
-  30: "Fazenda Pública / Prazo Estendido",
-};
-
-const BUSINESS_DAYS_OPTIONS: StyledSelectOption[] = Array.from(
-  { length: 90 },
-  (_, i) => {
-    const days = i + 1;
-    return {
-      value: String(days),
-      label: `${days} ${days === 1 ? "dia útil" : "dias úteis"}`,
-      subtitle: COMMON_DEADLINE_LABELS[days],
-    };
-  },
-);
-
 function parseLocalDate(dateStr: string): Date {
   const cleanDate = dateStr.split("T")[0];
   const [y, m, d] = cleanDate.split("-").map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
-}
-
-function toInputDateString(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-function addBusinessDays(
-  publicationDateStr: string,
-  businessDays: number,
-): Date | null {
-  if (!publicationDateStr || Number.isNaN(businessDays) || businessDays < 0) {
-    return null;
-  }
-  const cursor = parseLocalDate(publicationDateStr);
-  let remaining = Math.floor(businessDays);
-  while (remaining > 0) {
-    cursor.setDate(cursor.getDate() + 1);
-    const day = cursor.getDay();
-    if (day !== 0 && day !== 6) {
-      remaining--;
-    }
-  }
-  return cursor;
 }
 
 function countBusinessDaysBetween(start: Date, end: Date): number {
@@ -128,38 +61,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [clients, setClients] = useState<any[]>([]);
   const [lawsuits, setLawsuits] = useState<any[]>([]);
   const [appointments, setAppointments] = useState<any[]>([]);
+  const [hearings, setHearings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const [quickDeadlineOpen, setQuickDeadlineOpen] = useState(false);
-  const [isClosingDeadlineModal, setIsClosingDeadlineModal] = useState(false);
-
-  const [quickAppointmentOpen, setQuickAppointmentOpen] = useState(false);
-  const [isClosingAppointmentModal, setIsClosingAppointmentModal] =
-    useState(false);
 
   const [detailModalItem, setDetailModalItem] = useState<any>(null);
   const [isClosingDetailModal, setIsClosingDetailModal] = useState(false);
 
-  const deadlineBackdropRef = useRef<HTMLDivElement | null>(null);
-  const deadlineModalRef = useRef<HTMLDivElement | null>(null);
-  const appointmentBackdropRef = useRef<HTMLDivElement | null>(null);
-  const appointmentModalRef = useRef<HTMLDivElement | null>(null);
   const detailBackdropRef = useRef<HTMLDivElement | null>(null);
   const detailModalRef = useRef<HTMLDivElement | null>(null);
-
-  const [dTitle, setDTitle] = useState("");
-  const [dArea, setDArea] = useState("");
-  const [dCnf, setDCnf] = useState("");
-  const [dPriority] = useState("URGENT");
-  const [dPubDate, setDPubDate] = useState(() => toInputDateString(new Date()));
-  const [dBizDays, setDBizDays] = useState<number>(15);
-  const [dClientId, setDClientId] = useState("");
-
-  const [aTitle, setATitle] = useState("");
-  const [aDate, setADate] = useState("");
-  const [aType, setAType] = useState("PRESENTIAL");
-  const [aNotes, setANotes] = useState("");
-  const [aClientId, setAClientId] = useState("");
 
   useEffect(() => {
     loadDashboard();
@@ -233,26 +142,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   useEffect(() => {
-    if (!quickDeadlineOpen) return;
-    setIsClosingDeadlineModal(false);
-    const ctx = animateModalOpen(
-      deadlineBackdropRef.current,
-      deadlineModalRef.current,
-    );
-    return () => ctx.revert();
-  }, [quickDeadlineOpen]);
-
-  useEffect(() => {
-    if (!quickAppointmentOpen) return;
-    setIsClosingAppointmentModal(false);
-    const ctx = animateModalOpen(
-      appointmentBackdropRef.current,
-      appointmentModalRef.current,
-    );
-    return () => ctx.revert();
-  }, [quickAppointmentOpen]);
-
-  useEffect(() => {
     if (!detailModalItem) return;
     setIsClosingDetailModal(false);
     const ctx = animateModalOpen(
@@ -261,34 +150,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     );
     return () => ctx.revert();
   }, [detailModalItem]);
-
-  const closeQuickDeadlineModal = (onComplete?: () => void) => {
-    if (!quickDeadlineOpen || isClosingDeadlineModal) return;
-    setIsClosingDeadlineModal(true);
-    animateModalClose(
-      deadlineBackdropRef.current,
-      deadlineModalRef.current,
-      () => {
-        setQuickDeadlineOpen(false);
-        setIsClosingDeadlineModal(false);
-        onComplete?.();
-      },
-    );
-  };
-
-  const closeQuickAppointmentModal = (onComplete?: () => void) => {
-    if (!quickAppointmentOpen || isClosingAppointmentModal) return;
-    setIsClosingAppointmentModal(true);
-    animateModalClose(
-      appointmentBackdropRef.current,
-      appointmentModalRef.current,
-      () => {
-        setQuickAppointmentOpen(false);
-        setIsClosingAppointmentModal(false);
-        onComplete?.();
-      },
-    );
-  };
 
   const closeDetailModal = (onComplete?: () => void) => {
     if (!detailModalItem || isClosingDetailModal) return;
@@ -302,15 +163,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const loadDashboard = async () => {
     try {
-      const [clientsRes, lawsuitsRes, appsRes] = await Promise.all([
-        api.get("/clients"),
-        api.get("/lawsuits"),
-        api.get("/appointments"),
-      ]);
-      const loadedClients = clientsRes.data || [];
-      setClients(loadedClients);
+      const [clientsRes, lawsuitsRes, appsRes, hearingsRes] = await Promise.all(
+        [
+          api.get("/clients"),
+          api.get("/lawsuits"),
+          api.get("/appointments"),
+          api.get("/hearings").catch(() => ({ data: [] })),
+        ],
+      );
+      setClients(clientsRes.data || []);
       setLawsuits(lawsuitsRes.data || []);
       setAppointments(appsRes.data || []);
+      setHearings(Array.isArray(hearingsRes?.data) ? hearingsRes.data : []);
     } catch (error) {
       console.error("Erro ao carregar painel geral:", error);
       toast.error("Erro ao sincronizar dados do painel.");
@@ -318,11 +182,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
       setLoading(false);
     }
   };
-
-  const calculatedDueDate = useMemo(
-    () => addBusinessDays(dPubDate, dBizDays),
-    [dPubDate, dBizDays],
-  );
 
   const activeLawsuits = useMemo(
     () =>
@@ -352,64 +211,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
     [appointments],
   );
 
-  const handleQuickCreateDeadline = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!calculatedDueDate) return;
-    if (!dArea) {
-      toast.error("Selecione o tipo de processo.");
-      return;
-    }
-    try {
-      await api.post("/lawsuits", {
-        title: dTitle,
-        area: dArea,
-        cnfNumber: dCnf,
-        priority: dPriority,
-        deadlineDate: toInputDateString(calculatedDueDate),
-        description: `Publicado em ${parseLocalDate(dPubDate).toLocaleDateString("pt-BR")} (${dBizDays} dia(s) útil(eis)).`,
-        clientId: dClientId || null,
-        status: "PENDING",
-      });
-      setDTitle("");
-      setDArea("");
-      setDClientId("");
-      setDCnf("");
-
-      closeQuickDeadlineModal(() => {
-        toast.success("Prazo criado no painel!");
-        loadDashboard();
-      });
-    } catch (error) {
-      console.error(error);
-      toast.error("Erro ao criar prazo.");
-    }
-  };
-
-  const handleQuickCreateAppointment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await api.post("/appointments", {
-        title: aTitle,
-        date: aDate,
-        type: aType,
-        notes: aNotes,
-        priority: "MODERATE",
-        clientId: aClientId || null,
-      });
-      setATitle("");
-      setADate("");
-      setANotes("");
-      setAClientId("");
-
-      closeQuickAppointmentModal(() => {
-        toast.success("Consulta agendada no painel!");
-        loadDashboard();
-      });
-    } catch (error) {
-      console.error(error);
-      toast.error("Erro ao agendar consulta.");
-    }
-  };
+  const upcomingHearings = useMemo(
+    () =>
+      [...hearings].sort(
+        (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+      ),
+    [hearings],
+  );
 
   const handleCompleteDeadlineQuick = async (id: string) => {
     try {
@@ -461,12 +269,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     window.open(`https://wa.me/55${clean}`, "_blank");
   };
 
-  const fieldClass = `w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition-all ${
-    darkMode
-      ? "bg-[#110d1b]/90 border-purple-400/15 text-slate-100 focus:border-purple-400/60 shadow-[inset_0_2px_8px_rgba(0,0,0,0.4)]"
-      : "bg-white/90 border-purple-200/90 text-slate-800 focus:border-purple-400 shadow-[inset_0_2px_6px_rgba(88,28,135,0.05)]"
-  }`;
-
   const closeBtnClass = `flex items-center justify-center w-8 h-8 rounded-xl border transition-colors disabled:opacity-50 shrink-0 ${
     darkMode
       ? "bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10"
@@ -491,38 +293,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <p
             className={`text-xs sm:text-sm mt-0.5 ${darkMode ? "text-purple-300/60" : "text-purple-600/70"}`}
           >
-            Visão consolidada com modais de clique rápido para prazos, consultas
-            e atalhos do sistema.
+            Visão consolidada de clientes, processos, prazos, consultas e
+            audiências do escritório.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
           <button
             type="button"
-            onClick={() => setQuickDeadlineOpen(true)}
-            className="flex-1 sm:flex-initial justify-center flex items-center gap-1.5 px-3 sm:px-3.5 py-2.5 sm:py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-xs font-semibold shadow-lg shadow-purple-500/25 hover:opacity-90 transition-all"
-          >
-            <Plus size={15} className="shrink-0" />
-            <span>Novo Prazo Rápido</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setQuickAppointmentOpen(true)}
-            className={`flex-1 sm:flex-initial justify-center flex items-center gap-1.5 px-3 sm:px-3.5 py-2.5 sm:py-2 rounded-xl border text-xs font-semibold transition-all ${
-              darkMode
-                ? "bg-[#161221]/90 border-purple-500/35 text-purple-200 hover:bg-purple-900/30"
-                : "bg-white border-purple-200 text-purple-800 hover:bg-purple-50 shadow-sm"
-            }`}
-          >
-            <Plus size={15} className="shrink-0" />
-            <span>Nova Consulta Rápida</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => onNavigateTab("pepita")}
-            className="w-full sm:w-auto justify-center flex items-center gap-1.5 px-3 sm:px-3.5 py-2.5 sm:py-2 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-300 hover:bg-purple-500/25 text-xs font-semibold transition-all"
+            className="w-full sm:w-auto justify-center flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 sm:py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-xs font-semibold shadow-lg shadow-purple-500/25 hover:opacity-90 transition-all"
           >
             <Sparkles size={15} className="shrink-0" />
             <span>Abrir Pepita IA</span>
@@ -530,7 +310,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
         <div
           onClick={() => onNavigateTab("clients")}
           className={`p-4 sm:p-5 rounded-2xl border cursor-pointer transition-all group min-w-0 ${
@@ -626,6 +406,30 @@ export const HomeView: React.FC<HomeViewProps> = ({
             Ver Consultas <ArrowRight size={12} />
           </span>
         </div>
+
+        <div
+          onClick={() => onNavigateTab("hearings")}
+          className={`col-span-2 sm:col-span-1 p-4 sm:p-5 rounded-2xl border cursor-pointer transition-all group min-w-0 ${
+            darkMode
+              ? "bg-[#161221]/80 border-[#2a2238] hover:border-purple-500/45"
+              : "bg-white border-purple-100 hover:border-purple-300 shadow-sm"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 mb-2.5 sm:mb-3">
+            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider opacity-60 truncate">
+              Audiências
+            </span>
+            <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400 shrink-0">
+              <Gavel size={16} className="sm:w-[18px] sm:h-[18px]" />
+            </div>
+          </div>
+          <p className="text-xl sm:text-2xl font-bold">
+            {loading ? "—" : hearings.length}
+          </p>
+          <span className="text-[11px] text-purple-400 inline-flex items-center gap-1 mt-1.5 sm:mt-2 group-hover:translate-x-0.5 transition-transform">
+            Ver Audiências <ArrowRight size={12} />
+          </span>
+        </div>
       </div>
 
       {loading ? (
@@ -633,7 +437,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           Carregando informações...
         </p>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">
           <div
             className={`p-4 sm:p-5 rounded-2xl border space-y-3 min-w-0 ${
               darkMode
@@ -649,7 +453,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab("deadlines")}
-                className="text-xs text-purple-400 hover:underline font-medium shrink-0"
+                className="text-xs text-purple-400 hover:underline font-medium shrink-0 cursor-pointer"
               >
                 Ver todos
               </button>
@@ -712,10 +516,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </h4>
               <button
                 type="button"
-                onClick={() => onNavigateTab("calendar")}
-                className="text-xs text-purple-400 hover:underline font-medium shrink-0"
+                onClick={() => onNavigateTab("consultations")}
+                className="text-xs text-purple-400 hover:underline font-medium shrink-0 cursor-pointer"
               >
-                Abrir calendário
+                Ver consultas
               </button>
             </div>
 
@@ -772,321 +576,90 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             )}
           </div>
-        </div>
-      )}
 
-      {/* MODAL 3D MODERNO DE NOVO PRAZO RÁPIDO */}
-      {quickDeadlineOpen && (
-        <div
-          ref={deadlineBackdropRef}
-          onClick={() => closeQuickDeadlineModal()}
-          style={{ perspective: "1000px" }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md"
-        >
           <div
-            ref={deadlineModalRef}
-            onClick={(e) => e.stopPropagation()}
-            className={`${modalCardBaseClass} max-w-lg`}
+            className={`p-4 sm:p-5 rounded-2xl border space-y-3 min-w-0 ${
+              darkMode
+                ? "bg-[#161221]/80 border-[#2a2238]"
+                : "bg-white border-purple-100 shadow-sm"
+            }`}
           >
-            <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-36 rounded-full bg-gradient-to-r from-purple-500/25 via-indigo-500/25 to-fuchsia-500/20 blur-2xl" />
-
-            <div className="relative z-10 flex items-start justify-between gap-2.5 sm:gap-3 mb-4 sm:mb-5">
-              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                <div
-                  className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center border shrink-0 ${
-                    darkMode
-                      ? "bg-gradient-to-br from-purple-500/25 to-indigo-600/20 border-purple-400/30 text-purple-300 shadow-[0_10px_20px_-6px_rgba(139,92,246,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]"
-                      : "bg-gradient-to-br from-purple-500/15 to-indigo-500/10 border-purple-300/80 text-purple-700 shadow-[0_10px_20px_-6px_rgba(124,58,237,0.28),inset_0_1px_0_rgba(255,255,255,0.85)]"
-                  }`}
-                >
-                  <Calculator size={20} />
-                </div>
-                <div className="min-w-0">
-                  <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-purple-400 truncate">
-                    Cálculo em Dias Úteis
-                  </span>
-                  <h3 className="text-lg sm:text-xl font-extrabold tracking-tight truncate bg-gradient-to-r from-purple-400 via-violet-300 to-indigo-400 bg-clip-text text-transparent">
-                    Novo Prazo Rápido
-                  </h3>
-                </div>
-              </div>
-
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-purple-500/10">
+              <h4 className="font-bold text-xs sm:text-sm flex items-center gap-2 min-w-0">
+                <Gavel size={16} className="text-amber-400 shrink-0" />
+                <span className="truncate">Agenda de Audiências</span>
+              </h4>
               <button
                 type="button"
-                onClick={() => closeQuickDeadlineModal()}
-                disabled={isClosingDeadlineModal}
-                className={closeBtnClass}
+                onClick={() => onNavigateTab("hearings")}
+                className="text-xs text-purple-400 hover:underline font-medium shrink-0 cursor-pointer"
               >
-                <X size={16} />
+                Ver audiências
               </button>
             </div>
 
-            <form
-              onSubmit={handleQuickCreateDeadline}
-              className="relative z-10 space-y-3.5"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
-                    Data Publicação *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={dPubDate}
-                    onChange={(e) => setDPubDate(e.target.value)}
-                    className={fieldClass}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
-                    Dias Úteis *
-                  </label>
-                  <StyledSelect
-                    value={String(dBizDays)}
-                    onChange={(val) => setDBizDays(Number(val))}
-                    options={BUSINESS_DAYS_OPTIONS}
-                    darkMode={darkMode}
-                    placeholder="Selecionar dias úteis"
-                    headerTitle="Prazo Processual"
-                    headerIcon={<Clock size={13} />}
-                    searchable
-                    searchPlaceholder="Digitar quantidade de dias..."
-                    allowCustomNumeric
-                  />
-                </div>
+            {upcomingHearings.length === 0 ? (
+              <p className="text-xs opacity-50 py-10 text-center">
+                Nenhuma audiência agendada.
+              </p>
+            ) : (
+              <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-0.5 sm:pr-1">
+                {upcomingHearings.slice(0, 6).map((h) => {
+                  const isVirtual = h.type === "VIRTUAL";
+                  return (
+                    <div
+                      key={h.id}
+                      onClick={() =>
+                        setDetailModalItem({ ...h, kind: "hearing" })
+                      }
+                      className={`p-3 sm:p-3.5 rounded-xl border cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 ${
+                        darkMode
+                          ? "bg-[#120f18]/80 border-[#2a2238] hover:border-purple-500/40"
+                          : "bg-purple-50/40 border-purple-100 hover:border-purple-300"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-0.5">
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1 border shrink-0 ${
+                              isVirtual
+                                ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
+                                : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                            }`}
+                          >
+                            {isVirtual ? (
+                              <Video size={10} />
+                            ) : (
+                              <MapPin size={10} />
+                            )}
+                            {isVirtual ? "Virtual" : "Presencial"}
+                          </span>
+                          <span className="text-xs font-semibold truncate">
+                            {h.title}
+                          </span>
+                        </div>
+                        <p className="text-xs opacity-65 truncate">
+                          {h.client?.name || "Sem cliente"}
+                          {(h.caseNumber || h.processNumber) &&
+                            ` • Proc: ${h.caseNumber || h.processNumber}`}
+                        </p>
+                      </div>
+                      <span className="self-start sm:self-center text-[11px] sm:text-xs font-mono text-purple-400 shrink-0">
+                        {new Date(h.date).toLocaleString("pt-BR", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-
-              <div
-                className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 text-xs ${
-                  darkMode
-                    ? "bg-[#110d1b]/90 border-purple-400/20 shadow-[inset_0_2px_8px_rgba(0,0,0,0.45)]"
-                    : "bg-white/90 border-purple-200/80 shadow-[inset_0_2px_6px_rgba(88,28,135,0.06)]"
-                }`}
-              >
-                <span className="text-purple-400 font-bold flex items-center gap-1.5">
-                  <Calculator size={14} className="shrink-0" /> Vencimento
-                  calculado:
-                </span>
-                <span className="font-mono font-bold text-sm text-purple-300 shrink-0">
-                  {calculatedDueDate
-                    ? calculatedDueDate.toLocaleDateString("pt-BR")
-                    : "—"}
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
-                  Descrição *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={dTitle}
-                  onChange={(e) => setDTitle(e.target.value)}
-                  placeholder="Ex: Contestação / Recurso Ordinário / Audiência"
-                  className={fieldClass}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
-                    Cliente
-                  </label>
-                  <ClientSelect
-                    value={dClientId}
-                    onChange={setDClientId}
-                    clients={clients}
-                    darkMode={darkMode}
-                    placeholder="Selecionar cliente"
-                    emptyOptionLabel="Nenhum cliente"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
-                    Área / Tipo de Processo *
-                  </label>
-                  <LegalCaseSelect
-                    value={dArea}
-                    onChange={setDArea}
-                    darkMode={darkMode}
-                    placeholder="Selecionar tipo de processo"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-purple-500/15">
-                <button
-                  type="button"
-                  onClick={() => closeQuickDeadlineModal()}
-                  disabled={isClosingDeadlineModal}
-                  className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all disabled:opacity-50 ${
-                    darkMode
-                      ? "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
-                      : "bg-purple-50/70 border-purple-200/80 text-slate-700 hover:bg-purple-100"
-                  }`}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isClosingDeadlineModal}
-                  className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-purple-600 via-violet-600 to-indigo-600 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 shadow-[0_10px_25px_-5px_rgba(124,58,237,0.55),inset_0_1px_0_rgba(255,255,255,0.3)]"
-                >
-                  Salvar Prazo
-                </button>
-              </div>
-            </form>
+            )}
           </div>
         </div>
       )}
 
-      {/* MODAL 3D MODERNO DE NOVA CONSULTA RÁPIDA */}
-      {quickAppointmentOpen && (
-        <div
-          ref={appointmentBackdropRef}
-          onClick={() => closeQuickAppointmentModal()}
-          style={{ perspective: "1000px" }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md"
-        >
-          <div
-            ref={appointmentModalRef}
-            onClick={(e) => e.stopPropagation()}
-            className={`${modalCardBaseClass} max-w-lg`}
-          >
-            <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-36 rounded-full bg-gradient-to-r from-purple-500/25 via-indigo-500/25 to-fuchsia-500/20 blur-2xl" />
-
-            <div className="relative z-10 flex items-start justify-between gap-2.5 sm:gap-3 mb-4 sm:mb-5">
-              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                <div
-                  className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center border shrink-0 ${
-                    darkMode
-                      ? "bg-gradient-to-br from-purple-500/25 to-indigo-600/20 border-purple-400/30 text-purple-300 shadow-[0_10px_20px_-6px_rgba(139,92,246,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]"
-                      : "bg-gradient-to-br from-purple-500/15 to-indigo-500/10 border-purple-300/80 text-purple-700 shadow-[0_10px_20px_-6px_rgba(124,58,237,0.28),inset_0_1px_0_rgba(255,255,255,0.85)]"
-                  }`}
-                >
-                  <CalendarIcon size={20} />
-                </div>
-                <div className="min-w-0">
-                  <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-purple-400 truncate">
-                    Agenda do Escritório
-                  </span>
-                  <h3 className="text-lg sm:text-xl font-extrabold tracking-tight truncate bg-gradient-to-r from-purple-400 via-violet-300 to-indigo-400 bg-clip-text text-transparent">
-                    Nova Consulta Rápida
-                  </h3>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => closeQuickAppointmentModal()}
-                disabled={isClosingAppointmentModal}
-                className={closeBtnClass}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleQuickCreateAppointment}
-              className="relative z-10 space-y-3.5"
-            >
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
-                  Título *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={aTitle}
-                  onChange={(e) => setATitle(e.target.value)}
-                  placeholder="Ex: Reunião de acompanhamento"
-                  className={fieldClass}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
-                    Tipo de Consulta
-                  </label>
-                  <StyledSelect
-                    value={aType}
-                    onChange={setAType}
-                    options={CONSULTATION_TYPE_OPTIONS}
-                    darkMode={darkMode}
-                    headerTitle="Modalidade"
-                    headerIcon={<Video size={13} />}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
-                    Data e Hora *
-                  </label>
-                  <input
-                    type="datetime-local"
-                    required
-                    value={aDate}
-                    onChange={(e) => setADate(e.target.value)}
-                    className={fieldClass}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
-                  Cliente
-                </label>
-                <ClientSelect
-                  value={aClientId}
-                  onChange={setAClientId}
-                  clients={clients}
-                  darkMode={darkMode}
-                  placeholder="Selecionar cliente"
-                  emptyOptionLabel="Cliente avulso (sem vínculo)"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 opacity-75">
-                  Observações
-                </label>
-                <textarea
-                  rows={2}
-                  value={aNotes}
-                  onChange={(e) => setANotes(e.target.value)}
-                  className={`${fieldClass} resize-none`}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-purple-500/15">
-                <button
-                  type="button"
-                  onClick={() => closeQuickAppointmentModal()}
-                  disabled={isClosingAppointmentModal}
-                  className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all disabled:opacity-50 ${
-                    darkMode
-                      ? "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
-                      : "bg-purple-50/70 border-purple-200/80 text-slate-700 hover:bg-purple-100"
-                  }`}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isClosingAppointmentModal}
-                  className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-purple-600 via-violet-600 to-indigo-600 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 shadow-[0_10px_25px_-5px_rgba(124,58,237,0.55),inset_0_1px_0_rgba(255,255,255,0.3)]"
-                >
-                  Agendar
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 3D MODERNO DE DETALHES DO PRAZO / CONSULTA */}
+      {/* MODAL 3D MODERNO DE DETALHES DO PRAZO / CONSULTA / AUDIÊNCIA */}
       {detailModalItem && (
         <div
           ref={detailBackdropRef}
@@ -1109,13 +682,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       ? darkMode
                         ? "bg-gradient-to-br from-rose-500/25 to-red-600/15 border-rose-400/30 text-rose-300 shadow-[0_10px_20px_-6px_rgba(244,63,94,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]"
                         : "bg-gradient-to-br from-rose-500/15 to-red-500/10 border-rose-300/70 text-rose-600 shadow-[0_10px_20px_-6px_rgba(244,63,94,0.3),inset_0_1px_0_rgba(255,255,255,0.85)]"
-                      : darkMode
-                        ? "bg-gradient-to-br from-purple-500/25 to-indigo-600/20 border-purple-400/30 text-purple-300 shadow-[0_10px_20px_-6px_rgba(139,92,246,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]"
-                        : "bg-gradient-to-br from-purple-500/15 to-indigo-500/10 border-purple-300/80 text-purple-700 shadow-[0_10px_20px_-6px_rgba(124,58,237,0.28),inset_0_1px_0_rgba(255,255,255,0.85)]"
+                      : detailModalItem.kind === "hearing"
+                        ? darkMode
+                          ? "bg-gradient-to-br from-amber-500/25 to-orange-600/15 border-amber-400/30 text-amber-300 shadow-[0_10px_20px_-6px_rgba(245,158,11,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]"
+                          : "bg-gradient-to-br from-amber-500/15 to-orange-500/10 border-amber-300/70 text-amber-700"
+                        : darkMode
+                          ? "bg-gradient-to-br from-purple-500/25 to-indigo-600/20 border-purple-400/30 text-purple-300 shadow-[0_10px_20px_-6px_rgba(139,92,246,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]"
+                          : "bg-gradient-to-br from-purple-500/15 to-indigo-500/10 border-purple-300/80 text-purple-700 shadow-[0_10px_20px_-6px_rgba(124,58,237,0.28),inset_0_1px_0_rgba(255,255,255,0.85)]"
                   }`}
                 >
                   {detailModalItem.kind === "deadline" ? (
                     <Clock size={20} />
+                  ) : detailModalItem.kind === "hearing" ? (
+                    <Gavel size={20} />
                   ) : (
                     <CalendarIcon size={20} />
                   )}
@@ -1124,7 +703,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-purple-400 truncate">
                     {detailModalItem.kind === "deadline"
                       ? "Detalhes do Prazo"
-                      : "Detalhes da Consulta"}
+                      : detailModalItem.kind === "hearing"
+                        ? "Detalhes da Audiência"
+                        : "Detalhes da Consulta"}
                   </span>
                   <h3 className="text-base sm:text-lg font-extrabold tracking-tight truncate">
                     {detailModalItem.title}
@@ -1159,6 +740,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </span>
               </p>
 
+              {(detailModalItem.caseNumber ||
+                detailModalItem.processNumber) && (
+                <p className="flex items-center gap-2">
+                  <Briefcase size={14} className="text-purple-400 shrink-0" />
+                  <span className="truncate font-mono">
+                    Processo:{" "}
+                    <strong>
+                      {detailModalItem.caseNumber ||
+                        detailModalItem.processNumber}
+                    </strong>
+                  </span>
+                </p>
+              )}
+
+              {detailModalItem.location && (
+                <p className="flex items-center gap-2">
+                  <MapPin size={14} className="text-purple-400 shrink-0" />
+                  <span className="truncate">
+                    Local / Vara: <strong>{detailModalItem.location}</strong>
+                  </span>
+                </p>
+              )}
+
               {detailModalItem.kind === "deadline" &&
                 detailModalItem.deadlineDate && (
                   <p className="flex items-center gap-2">
@@ -1174,21 +778,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </p>
                 )}
 
-              {detailModalItem.kind === "consultation" &&
-                detailModalItem.date && (
-                  <p className="flex items-center gap-2">
-                    <CalendarIcon
-                      size={14}
-                      className="text-purple-400 shrink-0"
-                    />
-                    <span>
-                      Data/Hora:{" "}
-                      <strong className="font-mono">
-                        {new Date(detailModalItem.date).toLocaleString("pt-BR")}
-                      </strong>
-                    </span>
-                  </p>
-                )}
+              {detailModalItem.kind !== "deadline" && detailModalItem.date && (
+                <p className="flex items-center gap-2">
+                  <CalendarIcon
+                    size={14}
+                    className="text-purple-400 shrink-0"
+                  />
+                  <span>
+                    Data/Hora:{" "}
+                    <strong className="font-mono">
+                      {new Date(detailModalItem.date).toLocaleString("pt-BR")}
+                    </strong>
+                  </span>
+                </p>
+              )}
 
               {(detailModalItem.description || detailModalItem.notes) && (
                 <p className="opacity-75 pt-2 border-t border-purple-500/10 leading-relaxed break-words">
@@ -1202,7 +805,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleWhatsApp(detailModalItem.client.phone)}
-                  className="justify-center inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 text-xs font-semibold transition-all"
+                  className="justify-center inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 text-xs font-semibold transition-all cursor-pointer"
                 >
                   <MessageCircle size={14} /> WhatsApp
                 </button>
@@ -1217,7 +820,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     handleCompleteDeadlineQuick(detailModalItem.id)
                   }
                   disabled={isClosingDetailModal}
-                  className="justify-center inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 text-white text-xs font-bold hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 shadow-[0_10px_25px_-5px_rgba(16,185,129,0.5),inset_0_1px_0_rgba(255,255,255,0.3)]"
+                  className="justify-center inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 text-white text-xs font-bold hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 shadow-[0_10px_25px_-5px_rgba(16,185,129,0.5),inset_0_1px_0_rgba(255,255,255,0.3)] cursor-pointer"
                 >
                   <CheckCircle2 size={14} /> Marcar Cumprido
                 </button>
