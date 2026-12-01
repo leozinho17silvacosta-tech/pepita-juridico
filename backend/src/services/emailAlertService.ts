@@ -72,32 +72,53 @@ export async function sendDailyOfficeDigest() {
   for (const user of users) {
     if (!user.email) continue;
 
-    const [urgentDeadlines, todayAppointments] = await Promise.all([
-      prisma.lawsuit.findMany({
-        where: {
-          userId: user.id,
-          status: "PENDING",
-          deadlineDate: { not: null },
-          OR: [{ priority: "URGENT" }, { deadlineDate: { lte: inThreeDays } }],
-        },
-        include: { client: true },
-        orderBy: { deadlineDate: "asc" },
-      }),
-      prisma.appointment.findMany({
-        where: {
-          userId: user.id,
-          completed: false,
-          date: {
-            gte: startOfDay,
-            lte: endOfDay,
+    const [urgentDeadlines, todayAppointments, todayHearings] =
+      await Promise.all([
+        prisma.lawsuit.findMany({
+          where: {
+            userId: user.id,
+            status: "PENDING",
+            deadlineDate: { not: null },
+            OR: [
+              { priority: "URGENT" },
+              { deadlineDate: { lte: inThreeDays } },
+            ],
           },
-        },
-        include: { client: true },
-        orderBy: { date: "asc" },
-      }),
-    ]);
+          include: { client: true },
+          orderBy: { deadlineDate: "asc" },
+        }),
+        prisma.appointment.findMany({
+          where: {
+            userId: user.id,
+            completed: false,
+            date: {
+              gte: startOfDay,
+              lte: endOfDay,
+            },
+          },
+          include: { client: true },
+          orderBy: { date: "asc" },
+        }),
+        prisma.hearing
+          .findMany({
+            where: {
+              userId: user.id,
+              date: {
+                gte: startOfDay,
+                lte: endOfDay,
+              },
+            },
+            include: { client: true },
+            orderBy: { date: "asc" },
+          })
+          .catch(() => []),
+      ]);
 
-    if (urgentDeadlines.length === 0 && todayAppointments.length === 0) {
+    if (
+      urgentDeadlines.length === 0 &&
+      todayAppointments.length === 0 &&
+      todayHearings.length === 0
+    ) {
       results.push({ email: user.email, status: "skipped_no_items" });
       continue;
     }
@@ -106,13 +127,14 @@ export async function sendDailyOfficeDigest() {
       lawyerName: user.name || "Doutor(a)",
       urgentDeadlines,
       todayAppointments,
+      todayHearings,
     });
 
     try {
       const { error } = await resend.emails.send({
         from,
         to: user.email,
-        subject: `Resumo do Escritório (${formatDateBr(now)}) — ${urgentDeadlines.length} prazo(s) e ${todayAppointments.length} consulta(s)`,
+        subject: `Resumo do Escritório (${formatDateBr(now)}) — ${urgentDeadlines.length} prazo(s), ${todayAppointments.length} consulta(s) e ${todayHearings.length} audiência(s)`,
         html,
       });
 
@@ -134,10 +156,12 @@ function buildDigestHtml({
   lawyerName,
   urgentDeadlines,
   todayAppointments,
+  todayHearings,
 }: {
   lawyerName: string;
   urgentDeadlines: any[];
   todayAppointments: any[];
+  todayHearings: any[];
 }) {
   const deadlinesRows = urgentDeadlines
     .map((d) => {
@@ -177,6 +201,30 @@ function buildDigestHtml({
     })
     .join("");
 
+  const hearingsRows = todayHearings
+    .map((h) => {
+      const time = formatTimeBr(h.date);
+      const client = h.client?.name || "Sem cliente";
+      const mode = h.type === "VIRTUAL" ? "Virtual" : "Presencial";
+      const procNum = h.caseNumber || h.processNumber;
+      const metaParts = [
+        `Cliente: ${client}`,
+        mode,
+        ...(procNum ? [`Proc: ${procNum}`] : []),
+        ...(h.location ? [`Local: ${h.location}`] : []),
+      ].join(" • ");
+
+      return `
+        <tr>
+          <td style="padding:10px 12px;border-bottom:1px solid #ede9fe;">
+            <strong style="color:#1e1b4b;">${time} — ${h.title}</strong><br/>
+            <span style="font-size:12px;color:#64748b;">${metaParts}</span>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
   return `
     <div style="font-family:Arial,sans-serif;background:#f5f2fb;padding:24px;color:#0f172a;">
       <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;border:1px solid #ddd6fe;overflow:hidden;">
@@ -202,7 +250,7 @@ function buildDigestHtml({
 
         <div style="padding:20px 24px;">
           <p style="margin:0 0 18px;font-size:14px;color:#334155;">
-            Aqui está o resumo automático dos seus prazos urgentes e compromissos de hoje:
+            Aqui está o resumo automático dos seus prazos urgentes, audiências e compromissos de hoje:
           </p>
 
           ${
@@ -213,6 +261,19 @@ function buildDigestHtml({
             </h3>
             <table style="width:100%;border-collapse:collapse;margin-bottom:20px;background:#faf8ff;border-radius:10px;">
               ${deadlinesRows}
+            </table>
+          `
+              : ""
+          }
+
+          ${
+            todayHearings.length > 0
+              ? `
+            <h3 style="margin:0 0 8px;font-size:13px;text-transform:uppercase;color:#b45309;">
+              Audiências de Hoje (${todayHearings.length})
+            </h3>
+            <table style="width:100%;border-collapse:collapse;margin-bottom:20px;background:#faf8ff;border-radius:10px;">
+              ${hearingsRows}
             </table>
           `
               : ""
