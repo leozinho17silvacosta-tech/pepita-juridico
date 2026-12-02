@@ -627,8 +627,8 @@ app.get("/api/pepita/models", requireAuth, listPepitaModelsHandler);
 app.get("/pepita/models", requireAuth, listPepitaModelsHandler);
 
 const pepitaChatHandler = async (req: AuthRequest, res: Response) => {
-  const perAttemptTimeoutMs = 10000;
-  const maxTotalMs = 45000;
+  const perAttemptTimeoutMs = 15000;
+  const maxTotalMs = 50000;
 
   const sleep = (ms: number) =>
     new Promise((resolve) => setTimeout(resolve, ms));
@@ -779,10 +779,10 @@ const pepitaChatHandler = async (req: AuthRequest, res: Response) => {
     const isPro = user?.plan === "PRO";
     const candidateModels = isPro
       ? [
+          "gemini-3.1-flash-lite",
+          "gemini-3.5-flash",
           "gemini-3.8-flash",
           "gemini-3.7-flash",
-          "gemma-4-31b-it",
-          "gemini-3.5-flash",
         ]
       : [
           "gemini-3.8-flash",
