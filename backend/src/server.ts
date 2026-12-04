@@ -199,16 +199,35 @@ app.post("/auth/login", handleLogin);
 app.get("/api/auth/me", requireAuth, handleMe);
 app.get("/auth/me", requireAuth, handleMe);
 
-app.get("/api/health", (req, res) => {
-  res.json({
-    status: "ok",
-    message: "API do Sistema Jurídico rodando com sucesso!",
-  });
-});
+const handleHealth = (_req: Request, res: Response) => {
+  res.status(200).json({ status: "ok" });
+};
+
+app.get("/api/health", handleHealth);
+app.head("/api/health", (_req, res) => res.status(200).end());
+app.get("/health", handleHealth);
+app.head("/health", (_req, res) => res.status(200).end());
+
+const isValidCronSecret = (req: Request): boolean => {
+  const expected = process.env.CRON_SECRET?.trim();
+  if (!expected) return true;
+
+  const headerSecret = String(req.headers["x-cron-secret"] || "").trim();
+  const authHeader = String(req.headers.authorization || "").trim();
+  const bearerSecret = authHeader.startsWith("Bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+  const querySecret = String(req.query.secret || "").trim();
+
+  return (
+    headerSecret === expected ||
+    bearerSecret === expected ||
+    querySecret === expected
+  );
+};
 
 const handleTestDailyAlert = async (req: Request, res: Response) => {
-  const secret = req.headers["x-cron-secret"];
-  if (process.env.CRON_SECRET && secret !== process.env.CRON_SECRET) {
+  if (!isValidCronSecret(req)) {
     return res.status(401).json({ error: "Não autorizado." });
   }
 
@@ -220,20 +239,21 @@ const handleTestDailyAlert = async (req: Request, res: Response) => {
     ).length;
     const errors = results.filter((r) => r.status === "error").length;
 
-    return res.json({
+    return res.status(200).json({
       ok: true,
       summary: { sent, skipped, errors, total: results.length },
     });
   } catch (error) {
-    console.error("Erro ao testar alerta diário por e-mail:", error);
-    return res
-      .status(500)
-      .json({ ok: false, error: "Erro ao enviar e-mail de alerta." });
+    console.error("Erro ao processar alerta diário por e-mail:", error);
+    return res.status(200).json({
+      ok: false,
+      summary: { sent: 0, skipped: 0, errors: 1, total: 0 },
+    });
   }
 };
 
-app.post("/api/alerts/test-daily", handleTestDailyAlert);
-app.post("/alerts/test-daily", handleTestDailyAlert);
+app.all("/api/alerts/test-daily", handleTestDailyAlert);
+app.all("/alerts/test-daily", handleTestDailyAlert);
 
 const getClientsHandler = async (req: AuthRequest, res: Response) => {
   try {
